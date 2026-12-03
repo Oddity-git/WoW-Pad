@@ -2,9 +2,18 @@
 -- (Disenchant when you know it and the item qualifies, Destroy, Cancel).
 -- Cancel is selected first. Destroy still asks for confirmation.
 -- Out of combat only, like the rest of menu navigation.
+-- game's own "type DELETE" rule for good items; Disenchant has no confirmation
+-- of the game's own for an item in the bags (the client's StaticPopup.lua only
+-- confirms disenchant ROLLS, CONFIRM_DISENCHANT_ROLL). A parent destroys or
+-- disenchants with the mouse, under the game's own rules. With both off the
+-- menu would hold only Cancel, so L3 in the bags does nothing (and the hint
+-- bar no longer offers it).
 
 local WP = WowPad
 local Nav = WP.Nav
+WP.ITEM_MENU_DESTROY = false
+WP.ITEM_MENU_DISENCHANT = false
+function WP.ItemMenuHasActions() return WP.ITEM_MENU_DESTROY or WP.ITEM_MENU_DISENCHANT end
 
 local F = CreateFrame("Frame", "WowPadItemActions", UIParent)
 F:SetWidth(200)
@@ -72,6 +81,7 @@ WP.CanDisenchant = CanDisenchant
 function WP.OpenItemActions()
   if InCombatLockdown() then return end
   if F:IsShown() then F:Hide() return end
+  if not WP.ItemMenuHasActions() then return end
   local link, bag, slot = Nav.FocusedItem()
   if not (link and bag) then return end
   item.link, item.bag, item.slot = link, bag, slot
@@ -80,14 +90,14 @@ function WP.OpenItemActions()
 
   wipe(rows)
   if de then
-    if CanDisenchant(link) then
+    if WP.ITEM_MENU_DISENCHANT and CanDisenchant(link) then
       de:SetAttribute("macrotext", ("/cast %s\n/use %d %d"):format(GetSpellInfo(DE_ID), bag, slot))
       rows[#rows + 1] = de
     else
       de:Hide()
     end
   end
-  rows[#rows + 1] = destroy
+  if WP.ITEM_MENU_DESTROY then rows[#rows + 1] = destroy else destroy:Hide() end
   rows[#rows + 1] = cancel
   for i, b in ipairs(rows) do
     b:ClearAllPoints()

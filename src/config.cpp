@@ -13,7 +13,13 @@ static float ReadFloat(const wchar_t* sec, const wchar_t* key, float def, float 
     wchar_t buf[64];
     GetPrivateProfileStringW(sec, key, L"", buf, 64, g_ini);
     if (!buf[0]) return def;
-    float v = (float)wcstod(buf, nullptr);
+    wchar_t* end = nullptr;
+    double d = wcstod(buf, &end);
+    if (end == buf || !(d == d) || d > 1e30 || d < -1e30) {
+        Log_Write("Config: [%ls] %ls=%ls is not a number, keeping the default", sec, key, buf);
+        return def;
+    }
+    float v = (float)d;
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
@@ -25,6 +31,7 @@ static BYTE ReadKey(const wchar_t* sec, const wchar_t* key, BYTE def) {
     wchar_t buf[32];
     GetPrivateProfileStringW(sec, key, L"", buf, 32, g_ini);
     if (!buf[0]) return def;
+    if (_wcsicmp(buf, L"Auto") == 0) return 0;
     BYTE vk = VkFromName(buf);
     if (!vk) Log_Write("Config: [%ls] %ls=%ls is not a known key, keeping default", sec, key, buf);
     return vk ? vk : def;
@@ -87,22 +94,59 @@ void Config_Load() {
         if (c.mouseTravel < 5) c.mouseTravel = 5;
         c.backHoldMs  = (int)GetPrivateProfileIntW(L"Mode", L"BackHoldMs", c.backHoldMs, g_ini);
         if (c.backHoldMs < 150) c.backHoldMs = 150;
+        c.wakeSettleMs = (int)GetPrivateProfileIntW(L"Mode", L"WakeSettleMs", c.wakeSettleMs, g_ini);
+        if (c.wakeSettleMs < 0) c.wakeSettleMs = 0;
+        if (c.wakeSettleMs > 1000) c.wakeSettleMs = 1000;
 
         c.logStickStep = ReadFloat(L"Log", L"StickStep", c.logStickStep, 0.01f, 1.0f);
         c.logSticks    = ReadBool(L"Log", L"Sticks", c.logSticks);
         c.logButtons   = ReadBool(L"Log", L"Buttons", c.logButtons);
+
+        c.glueEnabled      = ReadBool(L"Glue", L"Enabled", c.glueEnabled);
+        c.glueHeartbeat    = ReadBool(L"Glue", L"Heartbeat", c.glueHeartbeat);
+        c.glueLogoutWaitMs = (int)GetPrivateProfileIntW(L"Glue", L"LogoutWaitMs", c.glueLogoutWaitMs, g_ini);
+        if (c.glueLogoutWaitMs < 3000) c.glueLogoutWaitMs = 3000;
+        if (c.glueLogoutWaitMs > 120000) c.glueLogoutWaitMs = 120000;
+        // PadSignalEveryMs, PadSignalQuietMs and PadSignalKey are never read: an old seed's lines do nothing.
+        c.glueNudge = ReadBool(L"Glue", L"PadNudge", c.glueNudge);
+        c.glueNudgeHoldMs = (int)GetPrivateProfileIntW(L"Glue", L"PadNudgeHoldMs", c.glueNudgeHoldMs, g_ini);
+        if (c.glueNudgeHoldMs < 200) c.glueNudgeHoldMs = 200;
+        if (c.glueNudgeHoldMs > 1000) c.glueNudgeHoldMs = 1000;
+        c.glueNudgeEveryMs = (int)GetPrivateProfileIntW(L"Glue", L"PadNudgeEveryMs", c.glueNudgeEveryMs, g_ini);
+        if (c.glueNudgeEveryMs < 500) c.glueNudgeEveryMs = 500;
+        if (c.glueNudgeEveryMs > 30000) c.glueNudgeEveryMs = 30000;
+        c.keyQuietMs = (int)GetPrivateProfileIntW(L"Mode", L"KeyboardQuietMs", c.keyQuietMs, g_ini);
+        if (c.keyQuietMs < 250) c.keyQuietMs = 250;
+        if (c.keyQuietMs > 5000) c.keyQuietMs = 5000;
+        c.pageSettleMs = (int)GetPrivateProfileIntW(L"Mode", L"PageSettleMs", c.pageSettleMs, g_ini);
+        if (c.pageSettleMs < 5) c.pageSettleMs = 5;
+        if (c.pageSettleMs > 300) c.pageSettleMs = 300;
+        c.debugDropHookS = (int)GetPrivateProfileIntW(L"Debug", L"DropKeyboardHookAfterS", c.debugDropHookS, g_ini);
+        if (c.debugDropHookS < 0) c.debugDropHookS = 0;
+        if (c.debugDropHookS > 3600) c.debugDropHookS = 3600;
+        c.debugDropAtProbe = GetPrivateProfileIntW(L"Debug", L"DropKeyboardHookAtProbe", 0, g_ini) != 0 ? 1 : 0;
+        c.rumble = ReadBool(L"Rumble", L"Enabled", c.rumble);
     }
     g_cfg = c;
     Log_Write("Config: %s", exists ? "wowpad.ini" : "defaults, no wowpad.ini");
     Log_Write("  Input  PollMs=%d StickDeadzone=%.2f TriggerThreshold=%.2f",
               c.pollMs, c.stickDeadzone, c.triggerThreshold);
-    Log_Write("  Move   keys F/B/L/R=0x%02X/0x%02X/0x%02X/0x%02X PressAt=%.2f ReleaseAt=%.2f",
+    Log_Write("  Move   keys F/B/L/R=0x%02X/0x%02X/0x%02X/0x%02X (00 = own keys) PressAt=%.2f ReleaseAt=%.2f",
               c.keyForward, c.keyBack, c.keyLeft, c.keyRight, c.movePressAt, c.moveReleaseAt);
     Log_Write("  Cursor Speed=%.0f Curve=%.2f PrecisionBtn=0x%04X x%.2f Clamp=%d",
               c.cursorSpeed, c.cursorCurve, c.precisionButton, c.precisionScale, c.clampToWindow);
     Log_Write("  Camera Speed=%.0f InvertY=%d  Trigger PressAt=%.2f ReleaseAt=%.2f",
               c.cameraSpeed, c.cameraInvertY, c.clickPressAt, c.clickReleaseAt);
-    Log_Write("  Mode   MouseTravel=%ld BackHoldMs=%d", c.mouseTravel, c.backHoldMs);
+    Log_Write("  Mode   MouseTravel=%ld BackHoldMs=%d WakeSettleMs=%d", c.mouseTravel, c.backHoldMs,
+              c.wakeSettleMs);
+    Log_Write("  Glue   Enabled=%d Heartbeat=%d LogoutWaitMs=%d", c.glueEnabled, c.glueHeartbeat,
+              c.glueLogoutWaitMs);
+    Log_Write("  Glue   PadNudge=%d HoldMs=%d EveryMs=%d (pointer nudge, no key)  Mode KeyboardQuietMs=%d PageSettleMs=%d",
+              c.glueNudge, c.glueNudgeHoldMs, c.glueNudgeEveryMs, c.keyQuietMs, c.pageSettleMs);
+    Log_Write("  Rumble Enabled=%d (0 = never, the default of build 3l; 1 = the add-on's switch decides)", c.rumble);
+    if (c.debugDropHookS)
+        Log_Write("  Debug  DropKeyboardHookAfterS=%d%s (the keyboard hook is taken out once on purpose: a test)", c.debugDropHookS,
+                  c.debugDropAtProbe ? " DropKeyboardHookAtProbe=1" : "");
 }
 
 const Config& Config_Get() { return g_cfg; }
