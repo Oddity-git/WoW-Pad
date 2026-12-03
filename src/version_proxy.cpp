@@ -94,12 +94,21 @@ FWD(DWORD, 0,     VerFindFileA,
 FWD(DWORD, 0,     VerFindFileW,
     (DWORD fl, LPCWSTR fn, LPCWSTR wd, LPCWSTR ad, LPWSTR cd, PUINT cdl, LPWSTR dd, PUINT ddl),
     (fl, fn, wd, ad, cd, cdl, dd, ddl))
-FWD(DWORD, 0,     VerInstallFileA,
-    (DWORD fl, LPCSTR sf, LPCSTR df, LPCSTR sd, LPCSTR dd, LPCSTR cd, LPSTR tf, PUINT tfl),
-    (fl, sf, df, sd, dd, cd, tf, tfl))
-FWD(DWORD, 0,     VerInstallFileW,
-    (DWORD fl, LPCWSTR sf, LPCWSTR df, LPCWSTR sd, LPCWSTR dd, LPCWSTR cd, LPWSTR tf, PUINT tfl),
-    (fl, sf, df, sd, dd, cd, tf, tfl))
+// no file but its log (and the game never installs files through version.dll). They answer
+// VIF_CANNOTCREATE ("the temporary file could not be created"), a documented failure result.
+#ifndef VIF_CANNOTCREATE
+#define VIF_CANNOTCREATE 0x00000800L
+#endif
+extern "C" DWORD WINAPI proxy_VerInstallFileA(DWORD, LPCSTR, LPCSTR, LPCSTR, LPCSTR, LPCSTR, LPSTR, PUINT tfl) {
+    if (tfl) *tfl = 0;
+    Log_Write("version proxy: VerInstallFileA refused (WowPad installs no files)");
+    return VIF_CANNOTCREATE;
+}
+extern "C" DWORD WINAPI proxy_VerInstallFileW(DWORD, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR, PUINT tfl) {
+    if (tfl) *tfl = 0;
+    Log_Write("version proxy: VerInstallFileW refused (WowPad installs no files)");
+    return VIF_CANNOTCREATE;
+}
 FWD(DWORD, 0,     VerLanguageNameA,
     (DWORD lang, LPSTR buf, DWORD cch), (lang, buf, cch))
 FWD(DWORD, 0,     VerLanguageNameW,

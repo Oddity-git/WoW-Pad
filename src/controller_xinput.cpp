@@ -8,9 +8,11 @@
 #include "log.h"
 
 typedef DWORD(WINAPI* XInputGetState_t)(DWORD, XINPUT_STATE*);
+typedef DWORD(WINAPI* XInputSetState_t)(DWORD, XINPUT_VIBRATION*);
 
 static HMODULE          g_xinput     = nullptr;
 static XInputGetState_t g_getState   = nullptr;
+static XInputSetState_t g_setState   = nullptr;
 static const char*      g_backend    = "none";
 static int              g_slot       = -1;
 static DWORD            g_lastScanMs = 0;
@@ -31,6 +33,8 @@ bool Controller_Init() {
         g_getState = fn;
         g_backend  = name;
         Log_Write("XInput backend: loaded %s", name);
+        g_setState = (XInputSetState_t)GetProcAddress(h, "XInputSetState");
+        Log_Write("XInput backend: XInputSetState %s", g_setState ? "found (rumble available)" : "not found (no rumble)");
         return true;
     }
     Log_Write("XInput backend: no xinput DLL could be loaded (tried 1_4, 1_3, 9_1_0)");
@@ -82,6 +86,16 @@ bool GetControllerState(ControllerState* out) {
         }
     }
     return false;
+}
+
+bool Controller_CanVibrate() { return g_setState != nullptr; }
+
+bool Controller_SetVibration(int slot, unsigned short low, unsigned short high) {
+    if (!g_setState || slot < 0 || slot >= (int)XUSER_MAX_COUNT) return false;
+    XINPUT_VIBRATION v;
+    v.wLeftMotorSpeed  = low;
+    v.wRightMotorSpeed = high;
+    return g_setState((DWORD)slot, &v) == ERROR_SUCCESS;
 }
 
 void Controller_Shutdown() {

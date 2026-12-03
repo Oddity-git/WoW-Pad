@@ -1,5 +1,8 @@
 -- Options.lua - the options pages: Esc > Interface > AddOns > WowPad (or
 -- /wp options), with a Bars sub-page.
+-- this file's two pages are its sub-pages "Sticks" (the DLL's settings, which need Apply, and the rest of the old WowPad
+-- page) and "Bars". The toggles that moved to the Controller page (button names, X attack, LB / RB swap, on-screen
+-- keyboard, status line, crosshair dot, crosshair tooltips) are no longer here (one place per setting).
 --
 -- Two kinds of setting:
 --  * addon settings (bars, crosshair, buttons, messages): apply immediately;
@@ -12,12 +15,13 @@
 local WP = WowPad
 
 local panel = CreateFrame("Frame", "WowPadOptions", UIParent)
-panel.name = "WowPad"
+panel.name = "Sticks"
+panel.parent = "Controller"
 panel:Hide()
--- Sub-page: Esc > Interface > AddOns > WowPad > Bars
+-- Sub-page: Esc > Interface > AddOns > Controller > Bars
 local barsPanel = CreateFrame("Frame", "WowPadOptionsBars", UIParent)
 barsPanel.name = "Bars"
-barsPanel.parent = "WowPad"
+barsPanel.parent = "Controller"
 barsPanel:Hide()
 local target = panel   -- page the helpers below add controls to
 
@@ -102,12 +106,12 @@ local function Build()
   built = true
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText("WowPad")
+  title:SetText("Controller: Sticks")
   local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
   sub:SetText("Stick speeds: 100% = wowpad.ini.   |cffffd100*|r = needs Apply (reloads the UI).")
 
-  -- Left column: sticks (DLL, needs Apply) and crosshair
+  -- Left column: sticks (DLL, needs Apply) and the crosshair's peek delay
   local L, R = 20, 220   -- the panel is only ~415 wide
   Header("Sticks", L - 4, -56)
   Slider("WowPadOptCam", "Camera sensitivity*",
@@ -123,20 +127,9 @@ local function Build()
     DllGet("wpInvertY"), DllSet("wpInvertY"))
 
   Header("Crosshair", L - 4, -222)
-  Check("WowPadOptCross", "Show the crosshair dot", "A dot in the middle while the camera is under stick control.",
-    L - 4, -240, function() return WowPadDB.crosshair ~= false end,
-    function(v) WowPadDB.crosshair = v end)
-  Check("WowPadOptPeek", "Crosshair tooltips (peek)",
-    "When the right stick rests, camera look pauses for a moment so WoW shows the tooltip of whatever is "
-    .. "under the crosshair. Works best with Hardware Cursor on (Video options). Turning it off is "
-    .. "experimental: the camera can jump after closing a window.",
-    L - 4, -264, function() return WowPadDB.peek ~= false end,
-    function(v) WowPadDB.peek = v end)
-  local peekNote = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  peekNote:SetPoint("TOPLEFT", L + 26, -290)
-  peekNote:SetText("|cffff9900Turning it off is experimental.|r")
   Slider("WowPadOptPeekDelay", "Peek delay*",
-    "How long the right stick must rest before peek mode pauses the camera.", L, -332,
+    "How long the right stick must rest before the camera pauses for the tooltip under the dot "
+    .. "(Controller page: Tooltips under the dot).", L, -252,
     { min = 100, max = 1000, step = 50, fmt = Ms, get = DllGet("wpPeekDelay"), set = DllSet("wpPeekDelay") })
 
   applyBtn = CreateFrame("Button", "WowPadOptApply", panel, "UIPanelButtonTemplate")
@@ -150,80 +143,49 @@ local function Build()
   pendingText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   pendingText:SetPoint("RIGHT", applyBtn, "LEFT", -8, 0)
 
-  -- Right column: buttons, messages, experimental (* = DLL, needs Apply)
-  Header("Buttons", R - 4, -56)
-  Check("WowPadOptXAttack", "X also starts auto attack",
-    "X interacts (your " .. (WowPadDB.interactKey or "F") .. " binding) and starts attacking a hostile target.",
-    R - 4, -74, function() return WowPadDB.xAttack ~= false end,
-    function(v) WowPadDB.xAttack = v; WP.RefreshInteract() end)
-  Check("WowPadOptSwapLBRB", "Swap LB / RB targeting",
-    "LB targets enemies and RB targets friends. In menus LB / RB still switch tabs as before.",
-    R - 4, -98, function() return WowPadDB.swapBumpers == true end,
-    function(v)
-      WowPadDB.swapBumpers = v
-      if InCombatLockdown() then WP.Print("Swap applies after combat.") end
-      WP.RefreshInteract()
-    end)
-
-  Check("WowPadOptKeyboard", "On-screen keyboard (Back + A)",
-    "Back + A opens WowPad's keyboard above the chat window. Off: Back + A opens the normal chat box, "
-    .. "and the keyboard is never loaded.",
-    R - 4, -122, function() return WowPadDB.keyboard ~= false end,
-    function(v)
-      WowPadDB.keyboard = v
-      if not v and WP.Keyboard and WP.Keyboard:IsShown() then WP.Keyboard:Hide() end
-    end)
+  -- Right column: healer mode, messages, experimental (* = DLL, needs Apply)
+  Header("Targeting", R - 4, -56)
   Check("WowPadOptBumperFlick", "Healer mode*",
     "Tapping your ally-target bumper (LB, or RB if swapped) targets the party member you last picked (you at first). "
     .. "Hold it and flick the right stick down / up for the next / previous member (you, then party 1-4); a gold frame "
     .. "marks them on your unit frames. Works in combat. While the bumper is held, the right stick's up/down is used "
     .. "for this (left/right still turns the camera). Off: the bumper targets the nearest friendly.",
-    R - 4, -146, DllGet("wpBumperFlick"), DllSet("wpBumperFlick"))
-  Check("WowPadOptPS", "PlayStation button labels",
-    "Shows Cross / Circle / Square / Triangle, L1 / R1, L2 / R2, Share and Options instead of the Xbox names: "
-    .. "on the controller bar and in every hint. Changes at once.",
-    R - 4, -170, function() return WP.ButtonStyle() == "ps" end,
-    function(v) WP.SetButtonStyle(v and "ps" or "xbox") end)
-  -- Labels that name buttons follow the style.
-  WP.KeyText(_G.WowPadOptSwapLBRBText, "Swap {LB} / {RB} targeting", true)
-  WP.KeyText(_G.WowPadOptKeyboardText, "On-screen keyboard ({Back} + {A})", true)
-  do  -- the label has a button icon (draws high): keep it level with its checkbox
-    local t = _G.WowPadOptKeyboardText
-    t:ClearAllPoints()
-    t:SetPoint("LEFT", _G.WowPadOptKeyboard, "RIGHT", 0, 1 + WP.IconNudge(t:GetText()))
-  end
-  Header("Messages", R - 4, -204)
-  Check("WowPadOptStatus", "Show the status line", "Mode, set and context above the bar.",
-    R - 4, -222, function() return WowPadDB.showStatus == true end,
-    function(v) WowPadDB.showStatus = v; WP.UpdateStatus() end)
+    R - 4, -74, DllGet("wpBumperFlick"), DllSet("wpBumperFlick"))
+  Header("Messages", R - 4, -108)
   Check("WowPadOptDebug", "Debug messages in chat", nil,
-    R - 4, -246, function() return WowPadDB.debug == true end,
+    R - 4, -126, function() return WowPadDB.debug == true end,
     function(v) WowPadDB.debug = v end)
 
-  Header("|cffff9900Experimental|r", R - 4, -280)
+  Header("|cffff9900Experimental|r", R - 4, -160)
   Check("WowPadOptWalk", "Walk/run by stick tilt*",
     "Slight tilt walks, full tilt runs, using the game's Run/Walk toggle. Stopping always returns to running. If you press the "
     .. "keyboard Run/Walk key yourself, slight and full tilt swap; press that key again to fix it.",
-    R - 4, -298, DllGet("wpWalkRun"), DllSet("wpWalkRun"))
+    R - 4, -178, DllGet("wpWalkRun"), DllSet("wpWalkRun"))
   Check("WowPadOptSmooth", "Smooth camera*",
     "Smooths right-stick camera turning, so it glides instead of stepping. Adds a little delay "
     .. "(about 60 ms, [Camera] SmoothMs in wowpad.ini). Camera only, not the pointer.",
-    R - 4, -322, DllGet("wpCamSmooth"), DllSet("wpCamSmooth"))
+    R - 4, -202, DllGet("wpCamSmooth"), DllSet("wpCamSmooth"))
 
   local ft = CreateFrame("Button", "WowPadOptFirstTime", panel, "UIPanelButtonTemplate")
   ft:SetSize(170, 22)
-  ft:SetPoint("TOPLEFT", R - 4, -358)
+  ft:SetPoint("TOPLEFT", R - 4, -240)
   ft:SetText("First-time setup")
   ft:SetScript("OnClick", function()
     if InterfaceOptionsFrame then InterfaceOptionsFrame:Hide() end
     if WP.ShowFirstTime then WP.ShowFirstTime(1) end
   end)
+  local more = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  more:SetPoint("TOPLEFT", L - 4, -300)
+  more:SetWidth(380)
+  more:SetJustifyH("LEFT")
+  more:SetText("Button names, X attack, LB / RB swap, the on-screen keyboard, the status line and the crosshair dot: "
+    .. "the Controller page (one up in the list).")
 
   -- Bars page
   target = barsPanel
   local bt = barsPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   bt:SetPoint("TOPLEFT", 16, -16)
-  bt:SetText("WowPad: Bars")
+  bt:SetText("Controller: Bars")
   local bs = barsPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   bs:SetPoint("TOPLEFT", bt, "BOTTOMLEFT", 0, -6)
   bs:SetText("Changes apply right away. Move and resize bars with Edit bar layout.")
@@ -239,6 +201,7 @@ local function Build()
   Slider("WowPadOptScale", "Bar size", "Size of the controller bar.", L, -140,
     { min = 0.4, max = 1.6, step = 0.05, fmt = X,
       get = function()
+        if WP.Bar and WP.Bar.shape == "cross" and WP.Bar.Pos then return WP.PadLayout.Scale("cross") end
         local p = WowPadDB.bar
         if WowPadDB.barLite and p and p.lite then return p.lite.scale or 1 end
         return (p and p.scale) or 1
@@ -266,6 +229,15 @@ local function Build()
         WowPadOptScale.loading = true; WowPadOptScale:SetValue(WowPadOptScale.get()); WowPadOptScale.loading = false
       end
     end)
+
+  Header("Fill by itself", R - 4, -240)
+  Check("WowPadOptAutoFill", "Fill from my action bars",
+    "On: the first time the pad is used on a character with an empty controller bar, the bar is filled from "
+    .. "your action bars (main bar first, empty slots skipped). Out of combat only. New abilities: the box "
+    .. "\"Put new abilities on the controller bar\" on the Controller page (this character). "
+    .. "/wp fill fills the empty slots now, /wp fill all replaces the whole controller bar.",
+    R - 4, -258, function() return WowPadDB.autoFill ~= false end,
+    function(v) WowPadDB.autoFill = v end)
 
   -- Utility ring: which bar slot opens it (the DLL needs it too: Apply).
   -- Menu entries use button names, not icons (icons sit badly in dropdown rows).
@@ -332,7 +304,8 @@ local function Build()
     function(v) WowPadDB.showRep = v; if WP.Extra then WP.Extra.ApplyShown() end end)
   Check("WowPadOptPet", "Pet bar", "WowPad's own pet bar (mouse). Turn off to use another addon's. Changes after combat if you're fighting.",
     L - 4, -272, function() return WowPadDB.showPet ~= false end,
-    function(v) WowPadDB.showPet = v; if WP.Extra then WP.Extra.ApplyShown() end end)
+    -- change waits for the end of a fight, Interface.lua's own guard)
+    function(v) WowPadDB.showPet = v; if WP.Extra then WP.Extra.ApplyShown() end; if WP.UI and WP.UI.Update then WP.UI.Update() end end)
   Check("WowPadOptCast", "Cast bar (movable)", "WowPad's own player cast bar, movable in Edit bar layout; hides Blizzard's. "
     .. "Turn off to get Blizzard's back, or to use another cast bar addon.",
     L - 4, -296, function() return WowPadDB.castBar ~= false end,
@@ -353,13 +326,30 @@ local function Build()
   target = panel
 end
 
+function WP.UpdateBarSizeSlider()
+  local s = _G.WowPadOptScale
+  if not (s and s.get) then return end
+  s.loading = true
+  local lo, hi = 0.4, 1.6
+  if WP.Bar.shape == "cross" then lo, hi = 0.6, 2 end
+  s:SetMinMaxValues(lo, hi)
+  _G.WowPadOptScaleLow:SetText(X(lo))
+  _G.WowPadOptScaleHigh:SetText(X(hi))
+  s:SetValue(s.get())
+  s.loading = false
+end
+
 local function OnShowPage()
   if not built then Build() end
   for _, c in ipairs(controls) do
     if c.isCheck then c:SetChecked(c.get())
     else c.loading = true; c:SetValue(c.get()); c.loading = false end
   end
+  WP.UpdateBarSizeSlider()
   Refresh()
+end
+function WP.RefreshOptionPages()
+  if built then OnShowPage() end
 end
 panel:SetScript("OnShow", OnShowPage)
 barsPanel:SetScript("OnShow", OnShowPage)
@@ -369,13 +359,15 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function()
   WowPadDB = WowPadDB or {}
   for k in pairs(DLL_KEYS) do saved[k] = DllValue(k) end
+  if WP.ControllerPanel then InterfaceOptions_AddCategory(WP.ControllerPanel) end
   InterfaceOptions_AddCategory(panel)
   InterfaceOptions_AddCategory(barsPanel)
 end)
 
 function WP.OpenOptions()
-  InterfaceOptionsFrame_OpenToCategory(panel)
-  InterfaceOptionsFrame_OpenToCategory(panel) -- 3.3.5 sometimes needs a second call
+  local top = WP.ControllerPanel or panel
+  InterfaceOptionsFrame_OpenToCategory(top)
+  InterfaceOptionsFrame_OpenToCategory(top) -- 3.3.5 sometimes needs a second call
 end
 
 -- /wp sens 0.5  (camera, applies after /reload)

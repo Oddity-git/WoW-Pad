@@ -21,6 +21,9 @@ driver:Hide()
 driver:SetScript("OnUpdate", function()
   local f = dragging
   if not f then driver:Hide(); return end
+  -- into a fight ends where it is. The bar's own code finishes its drag at PLAYER_REGEN_DISABLED (ActionBar.lua); this is
+  -- the last guard for any frame dragged here.
+  if InCombatLockdown() then WP.SnapDragStop(); return end
   local eff = f:GetEffectiveScale()
   local cx, cy = GetCursorPosition()
   local x, y = cx / eff + offX, cy / eff + offY
@@ -54,6 +57,8 @@ function WP.SnapDragStop()
   guide:Hide()
   if f then return f:GetCenter() end
 end
+
+function WP.SnapDragging() return dragging end
 
 ---------------------------------------------------------------------------
 -- Edit-mode mover for a frame that isn't one of the bars (the radial menu,

@@ -454,7 +454,7 @@ end
 function Extra.ApplyShown()
   Extra.UpdateXP()
   SetPet(On("showPet"))
-  SetCast(On("castBar"))
+  SetCast(On("castBar") and not (WP.ExternalHudOwns and WP.ExternalHudOwns("CastingBarFrame")))
 end
 
 ---------------------------------------------------------------------------

@@ -8,8 +8,11 @@
 #include "config.h"
 #include "inject.h"
 #include "mapper.h"
+#include "cursorhide.h"
+#include "gluekeys.h"
 #include "names.h"
 #include "hooks.h"
+#include "signals.h"
 #include "log.h"
 #include "worker.h"
 
@@ -64,8 +67,13 @@ DWORD WINAPI Worker_Main(LPVOID) {
     Config_Load();
     const Config& cfg = Config_Get();
     Inject_SetMode((InjectMode)cfg.injectMode);
+    Hooks_SetDebugDrop((DWORD)cfg.debugDropHookS * 1000);
+    Hooks_SetDebugDropAtProbe(cfg.debugDropAtProbe != 0);
+    CursorHide_SetReceiveFilter(Hooks_ReceiveDrop);
+    Hooks_SetOwnKeys(Signal_IsOwnKey);
     Hooks_Start();
     AddonSettings_Start();
+    GlueKeys_Start();
     if (!Controller_Init()) {
         Log_Write("No controller backend available; worker exiting (game is unaffected).");
         return 0;
@@ -98,6 +106,7 @@ DWORD WINAPI Worker_Main(LPVOID) {
             else
                 Log_Write("Controller disconnected");
             wasConnected = s.connected;
+            // A button held through a connect is LATCHED by the mapper (mapper.cpp LatchHeld): it never counts as a new press.
             prevButtons  = 0;
             logged       = {};
         }
@@ -105,7 +114,9 @@ DWORD WINAPI Worker_Main(LPVOID) {
             LogChanges(s, prevButtons, logged, cfg);
             prevButtons = s.buttons;
         }
+        CursorHide_Poll();
         Mapper_Update(s, dt);
+        Hooks_DebugPoll();
         Sleep((DWORD)cfg.pollMs);
     }
     Mapper_Reset();
