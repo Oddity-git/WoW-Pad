@@ -11,6 +11,9 @@ AddonSettings g_s;
 CRITICAL_SECTION g_lock;
 FILETIME      g_lastWrite = {};
 wchar_t       g_lastPath[MAX_PATH * 2] = {};
+bool          g_polledOnce = false;
+LONG          g_writes     = 0;
+FILETIME      g_writeTime  = {};
 
 // Newest WTF\Account\*\SavedVariables\WowPad.lua (the account last played).
 bool FindNewest(wchar_t* out, size_t outLen, FILETIME* ft) {
@@ -58,6 +61,7 @@ float ReadNum(const char* text, const char* key, float def, float lo, float hi) 
     char* end;
     float f = strtof(v, &end);
     if (end == v) return def;
+    if (!(f == f) || f > 1e30f || f < -1e30f) return def;
     return f < lo ? lo : (f > hi ? hi : f);
 }
 
@@ -87,6 +91,7 @@ void Load(const wchar_t* path) {
         s.walkRun     = ReadBool(buf, "wpWalkRun") == 1;
         s.camSmooth   = ReadBool(buf, "wpCamSmooth") == 1;
         s.bumperFlick = ReadBool(buf, "wpBumperFlick") == 1;   // default off
+        s.rumble      = ReadBool(buf, "rumble") != 0;
         s.ringSlot    = (int)ReadNum(buf, "wpRingSlot", 0.0f, 0.0f, 38.0f);
         s.peekDelayMs = (int)ReadNum(buf, "wpPeekDelay", 0.0f, 0.0f, 2000.0f);
         if (s.peekDelayMs && s.peekDelayMs < 50) s.peekDelayMs = 50;
@@ -97,8 +102,9 @@ void Load(const wchar_t* path) {
                   s.camScale, s.ptrScale, s.zoomScale, s.invertY < 0 ? "(ini)" : (s.invertY ? "on" : "off"),
                   s.peekDelayMs ? "set" : "(ini)");
         if (s.peekDelayMs) Log_Write("  peek delay %d ms", s.peekDelayMs);
-        Log_Write("  walk/run on stick tilt: %s, smooth camera: %s, healer mode: %s",
-                  s.walkRun ? "on" : "off", s.camSmooth ? "on" : "off", s.bumperFlick ? "on" : "off");
+        Log_Write("  walk/run on stick tilt: %s, smooth camera: %s, healer mode: %s, rumble: %s",
+                  s.walkRun ? "on" : "off", s.camSmooth ? "on" : "off", s.bumperFlick ? "on" : "off",
+                  s.rumble ? "on" : "off");
         if (s.ringSlot) Log_Write("  utility ring on slot %d_%d", s.ringSlot / 10, s.ringSlot % 10);
     }
     free(buf);
@@ -109,10 +115,18 @@ void Load(const wchar_t* path) {
 static void Poll() {
     wchar_t path[MAX_PATH * 2];
     FILETIME ft = {};
+    bool first = !g_polledOnce;
+    g_polledOnce = true;
     if (!FindNewest(path, MAX_PATH * 2, &ft)) return;
     if (CompareFileTime(&ft, &g_lastWrite) == 0 && wcscmp(path, g_lastPath) == 0) return;
     g_lastWrite = ft;
     wcscpy(g_lastPath, path);
+    if (!first) {
+        EnterCriticalSection(&g_lock);
+        ++g_writes;
+        g_writeTime = ft;
+        LeaveCriticalSection(&g_lock);
+    }
     Load(path);
 }
 
@@ -129,6 +143,14 @@ void AddonSettings_Start() {
     Poll();   // settings in place before the first controller update
     HANDLE t = CreateThread(nullptr, 0, SettingsThread, nullptr, 0, nullptr);
     if (t) { SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(t); }
+}
+
+LONG AddonSettings_WriteCount(FILETIME* lastWrite) {
+    EnterCriticalSection(&g_lock);
+    LONG n = g_writes;
+    if (lastWrite) *lastWrite = g_writeTime;
+    LeaveCriticalSection(&g_lock);
+    return n;
 }
 
 AddonSettings AddonSettings_Get() {

@@ -88,7 +88,10 @@ local function Update(_, elapsed)
   local x, y = CursorSpot(detail)
   if not x then return end
   if not active then active = true; holder:Show() end
-  SetCursor(BLANK)  -- keep the real (frozen) cursor invisible; WoW resets it over pins
+  -- keep the real (frozen) cursor invisible; WoW resets it over pins.
+  -- DLL reads a fresh blank cursor as "peeking in the world" and then made X also
+  -- right-click at the pointer (a second zoom-out on top of X's own).
+  SetCursor(WP.MENU_CURSOR or BLANK)
 
   local w, h = detail:GetWidth(), detail:GetHeight()
   diamond:ClearAllPoints()

@@ -1,7 +1,7 @@
 -- Glyphs.lua - button names and icons in the chosen style (Xbox or PlayStation).
 --
--- Face buttons are icons (Textures/btn_xb_*.tga, btn_ps_*.tga, drawn by
--- scripts/make_button_glyphs.py); the other buttons are short names:
+-- Xbox uses face, shoulder, trigger, stick-click, menu and D-pad icons.
+-- PlayStation uses its face symbols and localized button names:
 --   Xbox:        A B X Y   LB RB   LT RT   Back   Start
 --   PlayStation: ✕ ○ □ △   L1 R1   L2 R2   Share  Options
 -- Option: Options > Buttons, or the setup window (WowPadDB.buttonStyle).
@@ -16,24 +16,36 @@ local WP = WowPad
 WP.styleHooks = WP.styleHooks or {}   -- called when the style changes (bar icons, open windows...)
 local TEX = "Interface\\AddOns\\WowPad\\Textures\\"
 
-local FACE = {
-  xbox = { A = "btn_xb_a", B = "btn_xb_b", X = "btn_xb_x", Y = "btn_xb_y" },
+local GLYPHS = {
+  xbox = {
+    A = "btn_xb_a", B = "btn_xb_b", X = "btn_xb_x", Y = "btn_xb_y",
+    LB = "key_xb_lb", RB = "key_xb_rb", LT = "key_xb_lt", RT = "key_xb_rt",
+    L3 = "key_xb_l3", R3 = "key_xb_r3", Back = "key_xb_back", Start = "key_xb_start",
+    Dpad = "key_xb_dpad",
+  },
   ps   = { A = "btn_ps_cross", B = "btn_ps_circle", X = "btn_ps_square", Y = "btn_ps_triangle" },
 }
 local NAMES = {
   xbox = {},
-  ps   = { LB = "L1", RB = "R1", LT = "L2", RT = "R2", Back = "Share", Start = "Options" },
+  ps   = { Dpad = "D-pad", LB = "L1", RB = "R1", LT = "L2", RT = "R2", Back = "Share", Start = "Options" },
 }
 
 function WP.ButtonStyle()
   return (WowPadDB and WowPadDB.buttonStyle == "ps") and "ps" or "xbox"
 end
 
--- Texture path of a face button's icon ("A", "B", "X" or "Y").
-function WP.FaceTexture(name)
-  local f = FACE[WP.ButtonStyle()][name]
+-- Normalize the one punctuated key name for the word scanner.
+local function KeyNames(s)
+  return (s:gsub("%f[%w]D%-pad%f[%W]", "Dpad"))
+end
+
+function WP.KeyTexture(name)
+  local f = GLYPHS[WP.ButtonStyle()][name == "D-pad" and "Dpad" or name]
   return f and (TEX .. f)
 end
+
+-- Called by the face-button slots and the navigation highlight.
+WP.FaceTexture = WP.KeyTexture
 
 -- How far inline icons are lifted (see Key). The game still keeps room for
 -- the icon's unlifted position, so a line with icons draws this much above
@@ -62,6 +74,7 @@ end
 -- themselves (the menu hint bar): { tex = path } for face buttons,
 -- { text = "..." } for everything else (names in the chosen style).
 function WP.KeyPieces(s)
+  s = KeyNames(s)
   local out, i = {}, 1
   local style = WP.ButtonStyle()
   local function addText(t)
@@ -74,7 +87,7 @@ function WP.KeyPieces(s)
     if not a then addText(s:sub(i)); break end
     addText(s:sub(i, a - 1))
     local w = s:sub(a, b)
-    local f = FACE[style][w]
+    local f = GLYPHS[style][w]
     if f then out[#out + 1] = { tex = TEX .. f } else addText(NAMES[style][w] or w) end
     i = b + 1
   end
@@ -137,7 +150,7 @@ end
 -- One button: icon (face buttons) or name; anything else comes back unchanged.
 local function Key(name, size)
   local style = WP.ButtonStyle()
-  local f = FACE[style][name]
+  local f = GLYPHS[style][name]
   if f then
     size = size or 20
     -- The game draws an inline picture taller than the text too low (measured
@@ -151,12 +164,12 @@ end
 
 function WP.Keys(s, size)
   if not s then return s end
-  return (s:gsub("%a%w*", function(w) return Key(w, size) end))
+  return (KeyNames(s):gsub("%a%w*", function(w) return Key(w, size) end))
 end
 
 function WP.Text(s, size)
   if not s then return s end
-  return (s:gsub("{(%a%w*)}", function(w) return Key(w, size) or w end))
+  return (s:gsub("{(%a[%w%-]*)}", function(w) return Key(KeyNames(w), size) or w end))
 end
 
 local registered = {}

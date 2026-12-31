@@ -9,10 +9,9 @@
 -- in controller mode we swap that for this keyboard). Out of combat only, like
 -- the other menus. Navigated by Nav.lua like any window:
 --   D-pad: move   A: type   X: type as capital   Y: space   B: delete (empty: close)
---   LB / RB: channel   Start or Back + A: send   Back + B: close
 --
 -- Text fields: A on a field in a window opens the keyboard under it (WP.OpenKeyboardFor).
--- What you type goes into the field as you type; Start / Back + A = Enter in
+-- What you type goes into the field as you type; Back + A (or A on Send) = Enter in
 -- that field (the auction house searches), B on an empty line closes. Number
 -- fields only take digits.
 
@@ -219,7 +218,8 @@ local function Build()
   space:SetPoint("TOPLEFT", PAD + 2 * (KEY + GAP), y)
   local del = MakeKey("WowPadKeyboardDelete", "Delete", unit(2), function() M.Delete() end)
   del:SetPoint("TOPLEFT", PAD + 6 * (KEY + GAP), y)
-  local send = MakeKey("WowPadKeyboardSend", "Send", unit(2), function() M.Send() end)
+  -- click (capital letters): it must never send the draft. The other keys keep both buttons (X on Shift / Space / Delete is harmless).
+  local send = MakeKey("WowPadKeyboardSend", "Send", unit(2), function(_, button) if button == nil or button == "LeftButton" then M.Send() end end)
   send:SetPoint("TOPLEFT", PAD + 8 * (KEY + GAP), y)
   K.deleteKey, K.firstKey = del, _G["WowPadKeyboardKey2_1"]   -- used by Nav.lua
 
@@ -239,7 +239,7 @@ function M.Open(initial)
   K:Show()
 end
 
--- Text field (A on a field in a window): type into it, Start = Enter there.
+-- Text field (A on a field in a window): type into it, Back + A (or the Send key) = Enter there.
 function M.OpenFor(eb)
   if InCombatLockdown() then return end
   Build()
@@ -276,12 +276,38 @@ local function Hook(box)
       end
       return
     end
-    if InCombatLockdown() then return end
-    local initial = self:GetText()
-    self:SetText("")
-    if ChatEdit_OnEscapePressed then ChatEdit_OnEscapePressed(self) else self:ClearFocus() end
-    if K and K:IsShown() then M.Send() else M.Open(initial) end
+    -- Back + A is one paged Enter that the add-on's own binding takes: WP.PadEnter, below; it never focuses a chat box), so the keyboard
+    -- and mouse get control back and the box stays open for typing. No time mark any more: 3m's 0.75 s mark let a physical Enter that came
+    -- just after the pad's signal close the person's own chat box. The one exception is the box the add-on itself opens for the
+    -- « keyboard off » player (WP.PadEnter's fallback, flagged for the length of that one call).
+    if WP.padOpeningChat then return end
+    if WP.ForceDesktop then WP.ForceDesktop(true) end
   end)
+  -- but NEVER OnKeyDown / OnKeyUp: 2n-2r's hook here (the DLL's F6 typed into the box closed it and gave the pad back) never
+  -- ran, so it is gone, with the F6 counting it relied on. The add-on learns about typing from OnChar instead (WP.WatchTyping).
+  WP.WatchTyping(box)
+end
+
+-- key of its own at the game window (src/hooks.h), so every OnChar an edit box raises is a person's key. In controller mode
+-- the keyboard is given back at once (WP.ForceDesktop; the DLL tells "desktop" too, after the pause in typing, but its F7 + F6
+-- goes into that same focused box, where no binding hears it). Watched: the chat boxes (hooked at login) and any other box
+-- that takes the keyboard (GetCurrentKeyBoardFocus, polled every 0.2 s: a mail subject, a search box). WP.editFocus = the
+-- box that has the keyboard now (nil = none), WP.typedAt = GetTime() of the last character a person typed.
+function WP.WatchTyping(box)
+  if not box or box.wowpadTyping or not box.HookScript then return end
+  box.wowpadTyping = true
+  box:HookScript("OnChar", function(self, text)
+    if type(text) == "string" and (text:byte(1) or 0) < 32 then return end
+    WP.typedAt = GetTime()
+    -- in ANY mode (2z4 / 2z5 cleared it through ForceDesktop, in controller mode only: after the add-on's own switch to desktop a
+    -- typed line left it as it was)
+    if WP.SetPointer then WP.SetPointer("off", "a typed character") end
+    if WP.mode == "controller" and WP.ForceDesktop then WP.ForceDesktop() end
+  end)
+  -- one takes or gives back the keyboard (UI.MayHideUnderMouse: no bar at alpha 0 under the mouse meanwhile)
+  local function Look() if WP.UI and WP.UI.Update then WP.UI.Update() end end
+  box:HookScript("OnEditFocusGained", function(self) WP.editFocus = self; Look() end)
+  box:HookScript("OnEditFocusLost", function(self) if WP.editFocus == self then WP.editFocus = nil end; Look() end)
 end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
@@ -289,6 +315,42 @@ ev:SetScript("OnEvent", function()
   Hook(_G.ChatFrameEditBox)
   for i = 1, NUM_CHAT_WINDOWS or 10 do Hook(_G["ChatFrame" .. i .. "EditBox"]) end
 end)
+do
+  local poll = CreateFrame("Frame", "WowPadTypingWatch")
+  local t = 0
+  poll:SetScript("OnUpdate", function(_, elapsed)
+    t = t + elapsed
+    if t < 0.2 then return end
+    t = 0
+    local f = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    if f and not f.wowpadTyping and f.IsObjectType and f:IsObjectType("EditBox") then
+      WP.WatchTyping(f)
+      WP.editFocus = f
+      if WP.UI and WP.UI.Update then WP.UI.Update() end
+    elseif not f then
+      WP.editFocus = nil
+    end
+  end)
+end
+
+-- header binds to WowPadPadEnter while the add-on listens: the overlay opens, or sends what it holds, HERE. That Enter is consumed by the
+-- binding (it opens no chat box); a physical Enter is never the trigger and nothing is marked in time. Controller mode and the keyboard
+-- option on, out of combat (in a fight nothing opens: review S4). With the keyboard option OFF the player wants the normal chat box:
+-- opened here with the game's own call (no synthetic key).
+function WP.PadEnter()
+  if WP.mode ~= "controller" then return end
+  if WowPadDB and WowPadDB.keyboard == false then   -- (before the combat check: 3m opened the normal chat box in a fight for this player too)
+    if ChatFrame_OpenChat then
+      WP.padOpeningChat = true
+      pcall(ChatFrame_OpenChat, "")
+      WP.padOpeningChat = nil
+    end
+    return
+  end
+  if InCombatLockdown() then return end
+  Build()
+  if K:IsShown() then M.Send() else M.Open("") end
+end
 
 -- For other parts of WowPad (and tests): open the keyboard if it's enabled.
 function WP.OpenKeyboardFor(eb)

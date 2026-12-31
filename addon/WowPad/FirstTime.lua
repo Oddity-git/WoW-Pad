@@ -227,27 +227,21 @@ local function SetupText()
     add("     |cffaaaaaaHardware Cursor (Esc > Video).|r")
   end
 
-  if HasKey("MOVEFORWARD", "W") and HasKey("MOVEBACKWARD", "S")
-     and HasKey("STRAFELEFT", "Q") and HasKey("STRAFERIGHT", "E") then
-    add(OK .. Y:format("Movement keys are the defaults") .. " (W/S, Q/E strafe), which WowPad presses.")
-  else
-    add(WARN .. Y:format("Your movement keys aren't the defaults:") .. (" forward %s, back %s, strafe %s / %s.")
-        :format(KeyOf("MOVEFORWARD"), KeyOf("MOVEBACKWARD"), KeyOf("STRAFELEFT"), KeyOf("STRAFERIGHT")))
-    add("     WowPad presses W/S/Q/E unless you set your keys in wowpad.ini under [Move]")
-    add("     (next to Wow.exe), then restart the game. Fine if you've already done that.")
-  end
+  -- so the player's movement bindings don't matter any more.
+  add(OK .. Y:format("Movement:") .. " the left stick moves you whatever keys you use on the keyboard.")
 
-  local key = (WowPadDB and WowPadDB.interactKey) or "F"
-  local action = GetBindingAction(key)
-  if action and action ~= "" then
-    local nice = _G["BINDING_NAME_" .. action] or action
-    add(OK .. Y:format("{X} interacts using your " .. key .. " key") .. " (" .. nice .. ").")
-    add("     Interacting with what's in front of you (loot, NPCs, objects) needs the Awesome")
-    add("     WotLK client mod with its interaction key bound to " .. key .. ". Other key: /wp interact KEY")
+  if WP.UseInteractBinding and WP.UseInteractBinding() then
+    add(OK .. Y:format("{X} interacts") .. " with what the crosshair is on (talk, loot, gather, attack),")
+    add("     else with your target; with nothing at all it picks the nearest enemy.")
   else
-    add(WARN .. Y:format("Nothing is bound to " .. key .. ", so {X} only attacks.") .. " For looting, talking to NPCs")
-    add("     etc., install Awesome WotLK and bind its interaction key to " .. key .. " (see README),")
-    add("     or use /wp interact KEY to follow another key.")
+    local key = (WowPadDB and WowPadDB.interactKey) or "F"
+    local action = GetBindingAction(key)
+    if action and action ~= "" and not WP.IsActionBarCommand(action) then
+      local nice = _G["BINDING_NAME_" .. action] or action
+      add(OK .. Y:format("{X} interacts using your " .. key .. " key") .. " (" .. nice .. ").")
+    else
+      add(WARN .. Y:format("{X} only attacks:") .. " " .. key .. " is not an interact key. /wp interact AUTO or /wp interact KEY.")
+    end
   end
 
   if WP.ButtonStyle() == "ps" then
@@ -294,7 +288,8 @@ local PAGES = {
       Y:format("{Start}") .. ": close windows, radial main menu.  " .. Y:format("{Back}") .. ": map (hold: bags).",
       Y:format("R3") .. ": pointer mode ({RT} / {LT} click).  " .. Y:format("L3") .. ": autorun.",
       " ",
-      "With a window open (out of combat) the D-pad moves a gold selection: {A} click,",
+      "With a window open (out of combat) the D-pad moves a gold selection (the right stick",
+      "points with a gold diamond; the selection jumps to what it points at): {A} click,",
       "{X} right-click, {Y} preview / compare, {B} close, {LB} / {RB} tabs, {LT} / {RT} windows.",
       " ",
       "Touching the mouse or keyboard switches to normal control at once; the pad switches back.",
@@ -320,9 +315,9 @@ local PAGES = {
     }, "\n") end, buttons = { actEdit, actOptions } },
   { title = "Good to know", text = function() return table.concat({
       Y:format("Chat:") .. " {Back} + {A} opens the on-screen keyboard: {A} type, {X} capital, {Y} space,",
-      "{B} delete, {LB} / {RB} channel, {Start} send, {Back} + {B} close. A real keyboard works too.",
+      "{B} delete, {LB} / {RB} channel, {Back} + {A} send, {Back} + {B} close. A real keyboard works too.",
       " ",
-      Y:format("Bags:") .. " L3 on an item: Disenchant / Destroy / Cancel.  {Y}: preview, hold to compare.",
+      Y:format("Bags:") .. " {Y}: preview, hold to compare. {X} at a vendor asks before buying.",
       Y:format("Ground spells") .. " (Blizzard, Flare...): {A} or the same button places them, {B} cancels.",
       "Let the camera come to rest before placing.",
       " ",

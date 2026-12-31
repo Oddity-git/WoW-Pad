@@ -44,6 +44,10 @@ const char* Controller_BackendName();
 // Cheap to call every poll tick; the backend rate-limits device rescans itself.
 bool        GetControllerState(ControllerState* out);
 void        Controller_Shutdown();
+// get-state call (no new import). CanVibrate = it was found. SetVibration: both motors of that slot (0-65535 each); true = the
+// call succeeded. Only rumble.cpp calls it (its fixed table, its stops).
+bool        Controller_CanVibrate();
+bool        Controller_SetVibration(int slot, unsigned short low, unsigned short high);
 
 // ---- shared, backend-independent processing (controller_filter.cpp) ----
 struct DeadzoneConfig {

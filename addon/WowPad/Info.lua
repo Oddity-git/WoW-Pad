@@ -27,7 +27,7 @@ local RIGHT = {
 }
 
 local F = CreateFrame("Frame", "WowPadInfo", UIParent)
-F:SetSize(560, 352)
+F:SetSize(560, 384)
 F:SetPoint("CENTER", 0, 60)
 F:SetFrameStrata("DIALOG")
 F:EnableMouse(true)
@@ -66,8 +66,17 @@ Column(LEFT, 30)
 Column(RIGHT, 290)
 
 local foot = F:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-foot:SetPoint("BOTTOM", 0, 18)
+foot:SetPoint("BOTTOM", 0, 46)
 WP.KeyText(foot, "Reopen from {Start} > page 2 > Controller.   {B} to close.", true)
+
+local settings = CreateFrame("Button", "WowPadInfoSettings", F, "UIPanelButtonTemplate")
+settings:SetSize(170, 24)
+settings:SetPoint("BOTTOM", 0, 16)
+settings:SetText("Controller tab")
+settings:SetScript("OnClick", function()
+  F:Hide()
+  if WP.OpenOptions then WP.OpenOptions() end
+end)
 
 local close = CreateFrame("Button", "WowPadInfoCloseButton", F, "UIPanelCloseButton")
 close:SetPoint("TOPRIGHT", -6, -6)

@@ -1,0 +1,20 @@
+name: Build version.dll (MinGW)
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 i686 toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-i686
+      - name: Verify signal tables and compile 32-bit version.dll
+        run: bash build.sh
+      - name: Upload built artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wowpad-version-dll
+          path: build/version.dll

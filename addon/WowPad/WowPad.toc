@@ -1,24 +1,36 @@
 ## Interface: 30300
 ## Title: WowPad
 ## Notes: Native-feel controller support. Needs version.dll from the WowPad package next to Wow.exe.
-## Version: 1.4.2
+## Version: 1.5.0
+## OptionalDeps: ElvUI, AutoTarget
 ## SavedVariables: WowPadDB
 ## SavedVariablesPerCharacter: WowPadCharDB
 Signals.lua
 Glyphs.lua
 Core.lua
+NearbyNPCData.lua
+Proximity.lua
 Snap.lua
+PadLayout.lua
 Nav.lua
 ItemActions.lua
+Junk.lua
+Picker.lua
 Keyboard.lua
 Radial.lua
 UnitMenu.lua
 Info.lua
+Card.lua
+DeathHelp.lua
 ActionBar.lua
+AutoFill.lua
+AutoLoot.lua
 ExtraBars.lua
 BlizzBars.lua
+Interface.lua
 Crosshair.lua
 MapCursor.lua
+Panel.lua
 Options.lua
 MinimapButton.lua
 PartyHighlight.lua
